@@ -1,0 +1,290 @@
+{
+  "scan_id": "demo-scan-0001",
+  "status": "RED",
+  "summary_counts": {
+    "security": 0,
+    "logic": 8,
+    "edge_cases": 30,
+    "critical": 1
+  },
+  "findings": [
+    {
+      "id": "logic-empty_reduce-16-8786dbca",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 16,
+      "title": "Empty list crashes the total",
+      "plain_english_impact": "If the cart is empty, the total calculation breaks instead of showing a warning and a total of zero.",
+      "original_code": "export function calculateTotal(cart: Cart): number {\n  return cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);\n}",
+      "fixed_code": "export function calculateTotal(cartItems) {\n  if (!Array.isArray(cartItems) || cartItems.length === 0) {\n    return 0;\n  }\n  return cartItems.reduce((sum, item) => sum + item, 0);\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,3 +1,6 @@\n-export function calculateTotal(cart: Cart): number {\n-  return cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);\n+export function calculateTotal(cartItems) {\n+  if (!Array.isArray(cartItems) || cartItems.length === 0) {\n+    return 0;\n+  }\n+  return cartItems.reduce((sum, item) => sum + item, 0);\n }"
+    },
+    {
+      "id": "logic-divide_by_zero-20-a29ab3e4",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 20,
+      "title": "Divide-by-zero breaks the price calculation",
+      "plain_english_impact": "A zero quantity or zero total makes the price calculation show an impossible number instead of blocking the order.",
+      "original_code": "export function applyDiscount(total: number, quantity: number): number {\n  return total / quantity;\n}",
+      "fixed_code": "export function average(total, count) {\n  if (!Number.isFinite(total) || !Number.isFinite(count) || count === 0) {\n    return 0;\n  }\n  return total / count;\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,3 +1,6 @@\n-export function applyDiscount(total: number, quantity: number): number {\n-  return total / quantity;\n+export function average(total, count) {\n+  if (!Number.isFinite(total) || !Number.isFinite(count) || count === 0) {\n+    return 0;\n+  }\n+  return total / count;\n }"
+    },
+    {
+      "id": "logic-duplicate_submit-23-f41c33e0",
+      "category": "LOGIC",
+      "severity": "CRITICAL",
+      "file": "checkout_double_charge.ts",
+      "line": 23,
+      "title": "Duplicate-click double charge",
+      "plain_english_impact": "Double-clicking the Pay button can charge the customer twice, because nothing stops the second click while the first payment runs.",
+      "original_code": "export async function handlePay(cart: Cart, userId: string): Promise<void> {\n  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n  const total = calculateTotal(cart) * quantity;\n\n  const response = await fetch(`${API_BASE}/checkout`, {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({ cartId: cart.id, userId, total }),\n  });\n  const receipt = await response.json();\n  const receiptNode = document.querySelector(\"#receipt\");\n  if (receiptNode) {\n    receiptNode.textContent = receipt.id;\n  }\n}",
+      "fixed_code": "let isSubmitting = false;\n\nexport async function handlePay(cart, idempotencyKey) {\n  if (isSubmitting) {\n    return;\n  }\n  isSubmitting = true;\n  try {\n    await submitPayment({ cart, idempotencyKey });\n  } catch (error) {\n    console.error(\"Payment failed\", error);\n  } finally {\n    isSubmitting = false;\n  }\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,15 +1,15 @@\n-export async function handlePay(cart: Cart, userId: string): Promise<void> {\n-  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n-  const total = calculateTotal(cart) * quantity;\n+let isSubmitting = false;\n \n-  const response = await fetch(`${API_BASE}/checkout`, {\n-    method: \"POST\",\n-    headers: { \"Content-Type\": \"application/json\" },\n-    body: JSON.stringify({ cartId: cart.id, userId, total }),\n-  });\n-  const receipt = await response.json();\n-  const receiptNode = document.querySelector(\"#receipt\");\n-  if (receiptNode) {\n-    receiptNode.textContent = receipt.id;\n+export async function handlePay(cart, idempotencyKey) {\n+  if (isSubmitting) {\n+    return;\n+  }\n+  isSubmitting = true;\n+  try {\n+    await submitPayment({ cart, idempotencyKey });\n+  } catch (error) {\n+    console.error(\"Payment failed\", error);\n+  } finally {\n+    isSubmitting = false;\n   }\n }"
+    },
+    {
+      "id": "logic-nan_number-24-43047134",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 24,
+      "title": "Bad number input becomes NaN",
+      "plain_english_impact": "If a customer types letters where a number belongs, the order total becomes an unusable value instead of showing a clear error.",
+      "original_code": "export async function handlePay(cart: Cart, userId: string): Promise<void> {\n  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n  const total = calculateTotal(cart) * quantity;\n\n  const response = await fetch(`${API_BASE}/checkout`, {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({ cartId: cart.id, userId, total }),\n  });\n  const receipt = await response.json();\n  const receiptNode = document.querySelector(\"#receipt\");\n  if (receiptNode) {\n    receiptNode.textContent = receipt.id;\n  }\n}",
+      "fixed_code": "export function parseQuantity(raw) {\n  const quantity = Number.parseFloat(raw);\n  if (!Number.isFinite(quantity)) {\n    return null;\n  }\n  return quantity;\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,15 +1,7 @@\n-export async function handlePay(cart: Cart, userId: string): Promise<void> {\n-  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n-  const total = calculateTotal(cart) * quantity;\n-\n-  const response = await fetch(`${API_BASE}/checkout`, {\n-    method: \"POST\",\n-    headers: { \"Content-Type\": \"application/json\" },\n-    body: JSON.stringify({ cartId: cart.id, userId, total }),\n-  });\n-  const receipt = await response.json();\n-  const receiptNode = document.querySelector(\"#receipt\");\n-  if (receiptNode) {\n-    receiptNode.textContent = receipt.id;\n+export function parseQuantity(raw) {\n+  const quantity = Number.parseFloat(raw);\n+  if (!Number.isFinite(quantity)) {\n+    return null;\n   }\n+  return quantity;\n }"
+    },
+    {
+      "id": "logic-network_fetch-27-7f955ee7",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 27,
+      "title": "Network failure breaks the page",
+      "plain_english_impact": "If the customer's internet drops, the page breaks or hangs forever instead of showing a retry message.",
+      "original_code": "export async function handlePay(cart: Cart, userId: string): Promise<void> {\n  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n  const total = calculateTotal(cart) * quantity;\n\n  const response = await fetch(`${API_BASE}/checkout`, {\n    method: \"POST\",\n    headers: { \"Content-Type\": \"application/json\" },\n    body: JSON.stringify({ cartId: cart.id, userId, total }),\n  });\n  const receipt = await response.json();\n  const receiptNode = document.querySelector(\"#receipt\");\n  if (receiptNode) {\n    receiptNode.textContent = receipt.id;\n  }\n}",
+      "fixed_code": "export async function loadCart(url) {\n  const controller = new AbortController();\n  const timeout = setTimeout(() => controller.abort(), 5000);\n  try {\n    const response = await fetch(url, { signal: controller.signal });\n    if (!response.ok) {\n      throw new Error(`Request failed with status ${response.status}`);\n    }\n    return await response.json();\n  } catch (error) {\n    console.error(\"Cart request failed\", error);\n    return null;\n  } finally {\n    clearTimeout(timeout);\n  }\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,15 +1,16 @@\n-export async function handlePay(cart: Cart, userId: string): Promise<void> {\n-  const quantity = Number(prompt(\"How many units?\") ?? \"0\");\n-  const total = calculateTotal(cart) * quantity;\n-\n-  const response = await fetch(`${API_BASE}/checkout`, {\n-    method: \"POST\",\n-    headers: { \"Content-Type\": \"application/json\" },\n-    body: JSON.stringify({ cartId: cart.id, userId, total }),\n-  });\n-  const receipt = await response.json();\n-  const receiptNode = document.querySelector(\"#receipt\");\n-  if (receiptNode) {\n-    receiptNode.textContent = receipt.id;\n+export async function loadCart(url) {\n+  const controller = new AbortController();\n+  const timeout = setTimeout(() => controller.abort(), 5000);\n+  try {\n+    const response = await fetch(url, { signal: controller.signal });\n+    if (!response.ok) {\n+      throw new Error(`Request failed with status ${response.status}`);\n+    }\n+    return await response.json();\n+  } catch (error) {\n+    console.error(\"Cart request failed\", error);\n+    return null;\n+  } finally {\n+    clearTimeout(timeout);\n   }\n }"
+    },
+    {
+      "id": "logic-network_fetch-41-364c3f79",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 41,
+      "title": "Network failure breaks the page",
+      "plain_english_impact": "If the customer's internet drops, the page breaks or hangs forever instead of showing a retry message.",
+      "original_code": "async function loadCart(): Promise<void> {\n    const response = await fetch(`${API_BASE}/cart/${cartId}`);\n    const data = await response.json();\n    setCart(data);\n  }",
+      "fixed_code": "export async function loadCart(url) {\n  const controller = new AbortController();\n  const timeout = setTimeout(() => controller.abort(), 5000);\n  try {\n    const response = await fetch(url, { signal: controller.signal });\n    if (!response.ok) {\n      throw new Error(`Request failed with status ${response.status}`);\n    }\n    return await response.json();\n  } catch (error) {\n    console.error(\"Cart request failed\", error);\n    return null;\n  } finally {\n    clearTimeout(timeout);\n  }\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,5 +1,16 @@\n-async function loadCart(): Promise<void> {\n-    const response = await fetch(`${API_BASE}/cart/${cartId}`);\n-    const data = await response.json();\n-    setCart(data);\n+export async function loadCart(url) {\n+  const controller = new AbortController();\n+  const timeout = setTimeout(() => controller.abort(), 5000);\n+  try {\n+    const response = await fetch(url, { signal: controller.signal });\n+    if (!response.ok) {\n+      throw new Error(`Request failed with status ${response.status}`);\n+    }\n+    return await response.json();\n+  } catch (error) {\n+    console.error(\"Cart request failed\", error);\n+    return null;\n+  } finally {\n+    clearTimeout(timeout);\n   }\n+}"
+    },
+    {
+      "id": "logic-race_async_state-41-7f2d43e6",
+      "category": "LOGIC",
+      "severity": "HIGH",
+      "file": "checkout_double_charge.ts",
+      "line": 41,
+      "title": "Rapid actions show another item's data",
+      "plain_english_impact": "Switching items quickly can leave an older response on screen, so the customer sees another item's price.",
+      "original_code": "async function loadCart(): Promise<void> {\n    const response = await fetch(`${API_BASE}/cart/${cartId}`);\n    const data = await response.json();\n    setCart(data);\n  }",
+      "fixed_code": "export function createLoader(load) {\n  let controller = null;\n  return async function run() {\n    if (controller) {\n      controller.abort();\n    }\n    controller = new AbortController();\n    try {\n      return await load(controller.signal);\n    } catch (error) {\n      if (controller.signal.aborted) {\n        return null;\n      }\n      throw error;\n    }\n  };\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,5 +1,17 @@\n-async function loadCart(): Promise<void> {\n-    const response = await fetch(`${API_BASE}/cart/${cartId}`);\n-    const data = await response.json();\n-    setCart(data);\n-  }\n+export function createLoader(load) {\n+  let controller = null;\n+  return async function run() {\n+    if (controller) {\n+      controller.abort();\n+    }\n+    controller = new AbortController();\n+    try {\n+      return await load(controller.signal);\n+    } catch (error) {\n+      if (controller.signal.aborted) {\n+        return null;\n+      }\n+      throw error;\n+    }\n+  };\n+}"
+    },
+    {
+      "id": "logic-empty_map-50-6274abf6",
+      "category": "LOGIC",
+      "severity": "MEDIUM",
+      "file": "checkout_double_charge.ts",
+      "line": 50,
+      "title": "Empty list shows a blank or broken screen",
+      "plain_english_impact": "When there is nothing to show, the screen stays blank with no message telling the customer what happened.",
+      "original_code": "export function renderCart(cart: Cart): string {\n  return cart.items.map((item) => `<li>${item.name}</li>`).join(\"\");\n}",
+      "fixed_code": "export function renderItems(items) {\n  if (!Array.isArray(items) || items.length === 0) {\n    return [\"Your cart is empty.\"];\n  }\n  return items.map((item) => item.name);\n}\n",
+      "unified_diff": "--- a/checkout_double_charge.ts\n+++ b/checkout_double_charge.ts\n@@ -1,3 +1,6 @@\n-export function renderCart(cart: Cart): string {\n-  return cart.items.map((item) => `<li>${item.name}</li>`).join(\"\");\n+export function renderItems(items) {\n+  if (!Array.isArray(items) || items.length === 0) {\n+    return [\"Your cart is empty.\"];\n+  }\n+  return items.map((item) => item.name);\n }"
+    }
+  ],
+  "edge_cases": [
+    {
+      "id": "ec-empty-01",
+      "group": "EMPTY",
+      "scenario": "The cart is empty and the customer presses Pay",
+      "expected_behavior": "Show an empty-state message and keep the total at zero instead of crashing."
+    },
+    {
+      "id": "ec-empty-02",
+      "group": "EMPTY",
+      "scenario": "The cart page loads before any data arrives from /api/checkout",
+      "expected_behavior": "Render a loading placeholder, then the empty state, with no error screen."
+    },
+    {
+      "id": "ec-empty-03",
+      "group": "EMPTY",
+      "scenario": "A search or filter returns zero matching items",
+      "expected_behavior": "Show a 'no results' message and keep the previous totals untouched."
+    },
+    {
+      "id": "ec-empty-04",
+      "group": "EMPTY",
+      "scenario": "A required text field is submitted as an empty string",
+      "expected_behavior": "Block the submission and highlight the field with a plain message."
+    },
+    {
+      "id": "ec-empty-05",
+      "group": "EMPTY",
+      "scenario": "The server returns an empty response body",
+      "expected_behavior": "Treat it as no data, show the empty state, and do not throw an error."
+    },
+    {
+      "id": "ec-empty-06",
+      "group": "EMPTY",
+      "scenario": "Only whitespace is entered in a required field",
+      "expected_behavior": "Trim the value, treat it as empty, and ask the customer to fill it in."
+    },
+    {
+      "id": "ec-null-zero-01",
+      "group": "NULL_ZERO",
+      "scenario": "Quantity is set to 0 before Pay",
+      "expected_behavior": "Block the action and explain that at least one item is required."
+    },
+    {
+      "id": "ec-null-zero-02",
+      "group": "NULL_ZERO",
+      "scenario": "Quantity is set to a negative number",
+      "expected_behavior": "Reject the value and keep the total at or above zero."
+    },
+    {
+      "id": "ec-null-zero-03",
+      "group": "NULL_ZERO",
+      "scenario": "The price arrives as null or undefined",
+      "expected_behavior": "Show 'price unavailable' and disable Pay."
+    },
+    {
+      "id": "ec-null-zero-04",
+      "group": "NULL_ZERO",
+      "scenario": "A total of 0 is used as a divisor in the price calculation",
+      "expected_behavior": "Return 0 instead of Infinity or NaN."
+    },
+    {
+      "id": "ec-null-zero-05",
+      "group": "NULL_ZERO",
+      "scenario": "A discount code lookup returns null",
+      "expected_behavior": "Ignore the discount and keep the original total."
+    },
+    {
+      "id": "ec-null-zero-06",
+      "group": "NULL_ZERO",
+      "scenario": "A number field receives letters or symbols",
+      "expected_behavior": "Show a validation message and keep the last valid value."
+    },
+    {
+      "id": "ec-network-drop-01",
+      "group": "NETWORK_DROP",
+      "scenario": "The connection drops while Pay is in flight",
+      "expected_behavior": "Stop the spinner, show a retry button, and never mark the order paid."
+    },
+    {
+      "id": "ec-network-drop-02",
+      "group": "NETWORK_DROP",
+      "scenario": "/api/checkout takes longer than 30 seconds to answer",
+      "expected_behavior": "Time out after a few seconds and offer a safe retry."
+    },
+    {
+      "id": "ec-network-drop-03",
+      "group": "NETWORK_DROP",
+      "scenario": "/api/checkout responds with a 500 error",
+      "expected_behavior": "Show a friendly error and keep the cart intact."
+    },
+    {
+      "id": "ec-network-drop-04",
+      "group": "NETWORK_DROP",
+      "scenario": "The response arrives but is not valid JSON",
+      "expected_behavior": "Catch the parse error and show the retry message."
+    },
+    {
+      "id": "ec-network-drop-05",
+      "group": "NETWORK_DROP",
+      "scenario": "The customer goes offline and then comes back online",
+      "expected_behavior": "Reconnect automatically and re-check the order status."
+    },
+    {
+      "id": "ec-network-drop-06",
+      "group": "NETWORK_DROP",
+      "scenario": "A retry is sent while the first request is still running",
+      "expected_behavior": "Reuse one request and ignore the duplicate response."
+    },
+    {
+      "id": "ec-double-click-01",
+      "group": "DOUBLE_CLICK",
+      "scenario": "The customer clicks Pay twice within 300 milliseconds",
+      "expected_behavior": "Charge the card once and ignore the second click."
+    },
+    {
+      "id": "ec-double-click-02",
+      "group": "DOUBLE_CLICK",
+      "scenario": "The customer presses Enter twice in the payment form",
+      "expected_behavior": "Submit a single payment and disable the button after the first press."
+    },
+    {
+      "id": "ec-double-click-03",
+      "group": "DOUBLE_CLICK",
+      "scenario": "A mobile customer taps twice on a slow connection",
+      "expected_behavior": "Keep one request in flight and show a spinner while it runs."
+    },
+    {
+      "id": "ec-double-click-04",
+      "group": "DOUBLE_CLICK",
+      "scenario": "The customer retries after a timeout that actually succeeded",
+      "expected_behavior": "Reuse the idempotency key so the card is charged only once."
+    },
+    {
+      "id": "ec-double-click-05",
+      "group": "DOUBLE_CLICK",
+      "scenario": "Two browser tabs submit the same cart",
+      "expected_behavior": "Accept the first submission and reject the duplicate."
+    },
+    {
+      "id": "ec-double-click-06",
+      "group": "DOUBLE_CLICK",
+      "scenario": "The customer refreshes the confirmation page and submits again",
+      "expected_behavior": "Show the existing receipt instead of charging again."
+    },
+    {
+      "id": "ec-auth-input-01",
+      "group": "AUTH_INPUT",
+      "scenario": "The customer presses Pay without being logged in",
+      "expected_behavior": "Redirect to sign-in and keep the cart for later."
+    },
+    {
+      "id": "ec-auth-input-02",
+      "group": "AUTH_INPUT",
+      "scenario": "The session expires in the middle of Pay",
+      "expected_behavior": "Ask the customer to sign in again before completing the order."
+    },
+    {
+      "id": "ec-auth-input-03",
+      "group": "AUTH_INPUT",
+      "scenario": "A script tag is pasted into the name field",
+      "expected_behavior": "Store and render it as plain text, never execute it."
+    },
+    {
+      "id": "ec-auth-input-04",
+      "group": "AUTH_INPUT",
+      "scenario": "A 10,000 character name is submitted",
+      "expected_behavior": "Reject the input with a length message and keep the page stable."
+    },
+    {
+      "id": "ec-auth-input-05",
+      "group": "AUTH_INPUT",
+      "scenario": "A request is sent with another customer's cart id",
+      "expected_behavior": "Return 'not allowed' and never reveal the other customer's data."
+    },
+    {
+      "id": "ec-auth-input-06",
+      "group": "AUTH_INPUT",
+      "scenario": "A request arrives with a tampered price or role field",
+      "expected_behavior": "Ignore client-side values and recalculate them on the server."
+    }
+  ]
+}
