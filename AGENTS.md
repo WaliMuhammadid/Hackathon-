@@ -1,14 +1,14 @@
 # AGENTS.md
 
-Production-Safe Vibe Code Reviewer — hackathon repo (`WaliMuhammadid/Hackathon-`).
+Production-Safe Vibe Code Reviewer — hackathon repo (`alwaysalearner1234/Hackathon-`).
 
 ## Ownership
 
 | Area | Owner | Paths |
 | --- | --- | --- |
 | AI logic, edge cases, auto-fix engine | Person 2 (Lidiya) | `backend/app/ai/` |
-| FastAPI gateway, redactor, security hunter, readiness gate | Person 1 (Ameer Hussain) | `backend/app/main.py`, `redactor.py`, `hunter.py`, `gate.py` (not created yet) |
-| Next.js + Tailwind UI | Person 3 (Wali Mohammed) | frontend app, `types/scan.ts` (not created yet) |
+| FastAPI gateway, redactor, security hunter, readiness gate | Person 1 (Ameer Hussain) | `backend/app/main.py` (starter stub), `redactor.py`, `hunter.py`, `gate.py` |
+| Next.js + Tailwind UI | Person 3 (Wali Mohammed) | frontend app, `types/scan.ts` (starter types) |
 
 `backend/app/schemas.py` is the locked contract shared by all three people.
 Do not rename or drop fields; extend only with defaults.
